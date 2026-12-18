@@ -3,11 +3,11 @@
 //    Safari instead of opening the app.
 //  - Fill-only parameters: ChatGPT ?prompt= (its ?q= auto-sends on the web), Claude /new?q=, Grok ?q=
 //    (Grok asks "Send this message?"). We never rely on auto-send.
-//  - The prompt carries only the task token: no names, no match details, no app brand (a dating
+//  - The prompt carries only the task token: no names, no match details, no app brand (a love
 //    update reads "The Network"), never a login code.
 //  - Our own domain only; public shorteners are filtered by carriers.
 
-import { linkedAssistants, type LinkedAssistant, updateHandoffPrefix, updateLinkTemplate, updatePromptLead } from "../../core/src/generated/agentEntry.ts";
+import { linkedAssistants, type LinkedAssistant, updateHandoffPrefix, updateLinkTemplate, updatePromptLead } from "@thenetwork/core/rules/agentEntry";
 import { TOKEN_PATTERN } from "./reference.ts";
 import type { Assistant } from "./types.ts";
 
@@ -37,17 +37,12 @@ export function assistantLink(a: Assistant, prompt: string): string {
 
 export function buttonPageLink(token: string, base = DEFAULT_PAGE_BASE): string {
   if (!TOKEN_PATTERN.test(token)) throw new Error("not a task token");
-  // The handoff path is appended to the base, so a query or fragment in the base would
-  // swallow it ("https://ntwrk.party?ref=sms/t/T-..." names no page) and extra trailing
-  // slashes would double the path separator. Refuse the first, strip the second.
-  let parsed: URL;
-  try {
-    parsed = new URL(base);
-  } catch {
-    throw new Error(`not a page base: ${base}`);
-  }
-  if (/\s/.test(base) || parsed.search || parsed.hash) throw new Error("page base must not carry whitespace, a query or a fragment");
-  return base.replace(/\/+$/, "") + updateHandoffPrefix + token;
+  // The token must land in the path: appending it to a base that carries a query or fragment
+  // ("https://ntwrk.party?src=sms") would bury "/t/<token>" inside that query/fragment, and a
+  // base ending in "//" would give a double-slash path the button page does not serve.
+  const url = new URL(base);
+  if (url.username || url.password) throw new Error(`userinfo not allowed: ${base}`);
+  return `${url.origin}${url.pathname.replace(/\/+$/, "")}${updateHandoffPrefix}${token}`;
 }
 
 /** Throws unless the URL is https, on an allowed host, not a shortener, and fits one SMS segment. */
